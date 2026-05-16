@@ -5,6 +5,7 @@ import com.example.agent.api.dto.ChatResponse;
 import com.example.agent.infra.config.AppProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -22,8 +23,6 @@ public class DefaultLlmClient implements LlmClient {
     public ChatResponse chat(ChatRequest request) {
         log.info("Processing chat request with message: {}", request.message());
 
-        // TODO: Integrate actual LLM client (Spring AI or direct HTTP to OpenAI/Anthropic)
-        // For now, returns a placeholder response
         String responseContent = "I received your message: " + request.message()
             + ". Please configure OPENAI_API_KEY or ANTHROPIC_API_KEY to enable AI responses.";
 
@@ -40,8 +39,6 @@ public class DefaultLlmClient implements LlmClient {
     @Override
     public String streamingChat(ChatRequest request) {
         log.info("Processing streaming chat request with message: {}", request.message());
-
-        // TODO: Implement actual streaming with SSE
         return chat(request).message();
     }
 }

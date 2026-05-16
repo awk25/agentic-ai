@@ -24,7 +24,7 @@ import java.util.Map;
  * Uses Java's built-in HTTP client (Java 11+).
  */
 @Component
-@ConditionalOnProperty(prefix = "app.llm", name = "provider", havingValue = "openai")
+@org.springframework.context.annotation.Profile("openai")
 public class HttpOpenAiClient implements LlmClient {
 
     private static final Logger log = LoggerFactory.getLogger(HttpOpenAiClient.class);

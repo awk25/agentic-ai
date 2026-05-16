@@ -12,10 +12,10 @@ import org.springframework.stereotype.Component;
  *
  * Used as fallback when Redis is not available.
  * Not suitable for production with multiple instances.
- * NOTE: This is only active when Redis is not available or profile is set.
+ * NOTE: This is only active when 'inmemory' profile is set.
  */
 @Component
-@org.springframework.context.annotation.Profile("!redis")
+@org.springframework.context.annotation.Profile("inmemory")
 public class DefaultConversationMemory implements ConversationMemory {
 
     private final Map<String, Conversation> storage = new ConcurrentHashMap<>();
