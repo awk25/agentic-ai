@@ -1,0 +1,12 @@
+.gradle/
+build/
+bin/
+*.class
+*.jar
+*.log
+.DS_Store
+*.iml
+.idea/
+*.swp
+*.swo
+*~

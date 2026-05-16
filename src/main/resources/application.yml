@@ -1,0 +1,100 @@
+spring:
+  application:
+    name: agentic-ai
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/agentic_ai
+    username: agentic_ai
+    password: agentic_ai
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    open-in-view: false
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 30s
+
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+      idempotence: true
+
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      chat:
+        options:
+          model: gpt-4o-mini
+          temperature: 0
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:}
+      chat:
+        options:
+          model: claude-3-haiku-20240307
+          temperature: 0
+          max-tokens: 2048
+
+app:
+  name: agentic-ai
+  version: 0.0.1-SNAPSHOT
+  agent:
+    max-iterations: 10
+    max-step-tokens: 4000
+  llm:
+    provider: openai
+    default-model: gpt-4o-mini
+    default-temperature: 0
+    default-max-tokens: 2048
+  kafka:
+    workflow-topic: agent-workflow-events
+    tool-topic: agent-tool-events
+    enabled: true
+  memory:
+    ttl: 7d
+  telemetry:
+    enabled: true
+    service-version: 0.0.1-SNAPSHOT
+    environment: development
+    export:
+      otel:
+        enabled: true
+      logging:
+        enabled: false
+  resilience:
+    enabled: true
+    retry:
+      max-attempts: 3
+      wait-duration-ms: 1000
+    circuit-breaker:
+      failure-rate-threshold: 50
+      slow-call-rate-threshold: 100
+      wait-duration-in-open-state-ms: 60000
+      permitted-calls-in-half-open-state: 10
+      minimum-number-of-calls: 10
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+
+logging:
+  level:
+    com.example.agent: DEBUG
