@@ -97,4 +97,4 @@ management:
 
 logging:
   level:
-    com.example.agent: DEBUG
+    aw.base.agent: DEBUG
