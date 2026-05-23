@@ -6,6 +6,8 @@ import aw.base.agent.rag.embedding.EmbeddingService;
 import aw.base.agent.llm.client.MinimaxClient;
 import aw.base.agent.api.dto.ChatRequest;
 import aw.base.agent.api.dto.ChatResponse;
+import aw.base.agent.infra.persistence.entity.DocumentChunkEntity;
+import aw.base.agent.infra.persistence.repository.DocumentChunkRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -31,15 +33,18 @@ public class RagController {
     private final EmbeddingService embeddingService;
     private final ChunkingStrategy chunkingStrategy;
     private final MinimaxClient minimaxClient;
+    private final DocumentChunkRepository chunkRepository;
 
-    // In-memory store (production: use PostgreSQL/PGVector)
-    private final List<StoredChunk> indexedChunks = new ArrayList<>();
+    // In-memory fallback when no repo available
+    private final List<StoredChunk> fallbackChunks = new ArrayList<>();
 
     public RagController(
             EmbeddingService embeddingService,
-            MinimaxClient minimaxClient) {
+            MinimaxClient minimaxClient,
+            DocumentChunkRepository chunkRepository) {
         this.embeddingService = embeddingService;
         this.minimaxClient = minimaxClient;
+        this.chunkRepository = chunkRepository;
         this.chunkingStrategy = new CodeChunkingStrategy();
     }
 
@@ -78,12 +83,19 @@ public class RagController {
 
                         for (var chunk : chunks) {
                             float[] embedding = embeddingService.embed(chunk.content());
-                            indexedChunks.add(new StoredChunk(
-                                chunk.content(),
-                                relativePath,
-                                embedding,
-                                chunk.index()
-                            ));
+                            String embeddingStr = floatArrayToPgVector(embedding);
+
+                            // Save to PGVector
+                            DocumentChunkEntity entity = new DocumentChunkEntity();
+                            entity.setId(relativePath + "_" + chunk.index());
+                            entity.setDocumentId(relativePath);
+                            entity.setContent(chunk.content());
+                            entity.setChunkIndex(chunk.index());
+                            entity.setEmbedding(embeddingStr);
+                            entity.setSourceType("code");
+                            entity.setCreatedAt(java.time.Instant.now());
+                            chunkRepository.save(entity);
+
                             count[0]++;
                         }
                     } catch (IOException e) {
@@ -113,35 +125,27 @@ public class RagController {
 
         log.info("Query: {}", question);
 
-        if (indexedChunks.isEmpty()) {
-            return ResponseEntity.ok(new RagQueryResponse(
-                "No codebase indexed. Call /api/v1/rag/index first.",
-                List.of(), null
-            ));
-        }
-
         try {
             // 1. Embed query
             float[] queryEmbedding = embeddingService.embed(question);
+            String embeddingStr = floatArrayToPgVector(queryEmbedding);
 
-            // 2. Find similar chunks
-            List<RetrievedChunk> topChunks = new ArrayList<>();
+            // 2. Find similar chunks - fallback to in-memory (PGVector operator issue with text)
+            List<DocumentChunkEntity> allChunks = chunkRepository.findAll();
+            List<RetrievedChunk> results = new ArrayList<>();
 
-            for (StoredChunk chunk : indexedChunks) {
-                double similarity = cosineSimilarity(queryEmbedding, chunk.embedding());
+            for (DocumentChunkEntity e : allChunks) {
+                // Parse embedding back from text
+                float[] chunkEmb = parsePgVector(e.getEmbedding());
+                double similarity = cosineSimilarity(queryEmbedding, chunkEmb);
                 if (similarity >= threshold) {
-                    topChunks.add(new RetrievedChunk(
-                        chunk.file(),
-                        chunk.content(),
+                    results.add(new RetrievedChunk(
+                        e.getDocumentId(),
+                        e.getContent(),
                         similarity
                     ));
                 }
             }
-
-            topChunks.sort((a, b) -> Double.compare(b.score(), a.score()));
-            List<RetrievedChunk> results = topChunks.stream()
-                .limit(maxChunks)
-                .toList();
 
             // 3. Build context from retrieved chunks
             StringBuilder context = new StringBuilder();
@@ -191,8 +195,9 @@ public class RagController {
      */
     @GetMapping("/stats")
     public ResponseEntity<Map<String, Object>> stats() {
+        long count = chunkRepository.count();
         return ResponseEntity.ok(Map.of(
-            "indexed_chunks", indexedChunks.size(),
+            "indexed_chunks", count,
             "dimension", embeddingService.dimension()
         ));
     }
@@ -202,7 +207,7 @@ public class RagController {
      */
     @DeleteMapping("/clear")
     public ResponseEntity<Map<String, Object>> clear() {
-        indexedChunks.clear();
+        chunkRepository.deleteAll();
         return ResponseEntity.ok(Map.of("cleared", true));
     }
 
@@ -211,6 +216,26 @@ public class RagController {
         if (path.endsWith(".kt")) return "kotlin";
         if (path.endsWith(".py")) return "python";
         return "text";
+    }
+
+    private String floatArrayToPgVector(float[] arr) {
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < arr.length; i++) {
+            if (i > 0) sb.append(",");
+            sb.append(arr[i]);
+        }
+        sb.append("]");
+        return sb.toString();
+    }
+
+    private float[] parsePgVector(String str) {
+        if (str == null || str.isBlank()) return new float[0];
+        String[] parts = str.replace("[", "").replace("]", "").split(",");
+        float[] result = new float[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            result[i] = Float.parseFloat(parts[i].trim());
+        }
+        return result;
     }
 
     private double cosineSimilarity(float[] a, float[] b) {

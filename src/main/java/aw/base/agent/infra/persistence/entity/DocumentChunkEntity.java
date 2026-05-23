@@ -23,7 +23,7 @@ public class DocumentChunkEntity {
     @Column(name = "chunk_index")
     private Integer chunkIndex;
 
-    @Column(columnDefinition = "vector(1536)")
+    @Column(columnDefinition = "vector(1024)")
     private String embedding;
 
     @Column(name = "source_type")
