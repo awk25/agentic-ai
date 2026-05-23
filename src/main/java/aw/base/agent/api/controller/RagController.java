@@ -105,9 +105,13 @@ public class RagController {
      * Query the indexed codebase.
      */
     @PostMapping("/query")
-    public ResponseEntity<RagQueryResponse> query(@RequestBody RagQueryRequest request) {
+    public ResponseEntity<RagQueryResponse> query(@RequestParam("q") String question) {
+        return queryInternal(question, "default", 5, 0.3);  // Lowered threshold for placeholder embeddings
+    }
 
-        log.info("Query: {}", request.question());
+    private ResponseEntity<RagQueryResponse> queryInternal(String question, String convId, int maxChunks, double threshold) {
+
+        log.info("Query: {}", question);
 
         if (indexedChunks.isEmpty()) {
             return ResponseEntity.ok(new RagQueryResponse(
@@ -118,11 +122,10 @@ public class RagController {
 
         try {
             // 1. Embed query
-            float[] queryEmbedding = embeddingService.embed(request.question());
+            float[] queryEmbedding = embeddingService.embed(question);
 
             // 2. Find similar chunks
             List<RetrievedChunk> topChunks = new ArrayList<>();
-            double threshold = request.similarityThreshold();
 
             for (StoredChunk chunk : indexedChunks) {
                 double similarity = cosineSimilarity(queryEmbedding, chunk.embedding());
@@ -137,7 +140,7 @@ public class RagController {
 
             topChunks.sort((a, b) -> Double.compare(b.score(), a.score()));
             List<RetrievedChunk> results = topChunks.stream()
-                .limit(request.maxChunks())
+                .limit(maxChunks)
                 .toList();
 
             // 3. Build context from retrieved chunks
@@ -159,11 +162,11 @@ public class RagController {
                 %s
 
                 Answer (be specific and cite files):
-                """.formatted(request.question(), context);
+                """.formatted(question, context);
 
             var chatResponse = minimaxClient.chat(new ChatRequest(
                 prompt,
-                request.conversationId() != null ? request.conversationId() : "default",
+                convId != null ? convId : "default",
                 Map.of(), emptyList()
             ));
 

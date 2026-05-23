@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -19,6 +20,7 @@ import java.util.List;
  * Minimax text embeddings service.
  */
 @Component
+@Primary
 public class MinimaxEmbeddingService implements EmbeddingService {
 
     private static final Logger log = LoggerFactory.getLogger(MinimaxEmbeddingService.class);
