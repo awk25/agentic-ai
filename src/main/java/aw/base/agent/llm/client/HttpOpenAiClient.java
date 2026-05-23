@@ -25,6 +25,7 @@ import java.util.Map;
  */
 @Component
 @org.springframework.context.annotation.Profile("openai")
+@ConditionalOnProperty(prefix = "app.llm", name = "provider", havingValue = "openai")
 public class HttpOpenAiClient implements LlmClient {
 
     private static final Logger log = LoggerFactory.getLogger(HttpOpenAiClient.class);

@@ -79,6 +79,8 @@ public class AppProperties {
         private String defaultModel = "gpt-4o-mini";
         private int defaultTemperature = 0;
         private int defaultMaxTokens = 2048;
+        private String apiKey;
+        private String groupId;
 
         public String getProvider() {
             return provider;
@@ -110,6 +112,22 @@ public class AppProperties {
 
         public void setDefaultMaxTokens(int defaultMaxTokens) {
             this.defaultMaxTokens = defaultMaxTokens;
+        }
+
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
+        }
+
+        public String getGroupId() {
+            return groupId;
+        }
+
+        public void setGroupId(String groupId) {
+            this.groupId = groupId;
         }
     }
 

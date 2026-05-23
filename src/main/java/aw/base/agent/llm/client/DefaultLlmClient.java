@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component
+@Profile("!minimax")
 public class DefaultLlmClient implements LlmClient {
 
     private static final Logger log = LoggerFactory.getLogger(DefaultLlmClient.class);

@@ -52,10 +52,12 @@ app:
     max-iterations: 10
     max-step-tokens: 4000
   llm:
-    provider: openai
-    default-model: gpt-4o-mini
+    provider: minimax
+    default-model: MiniMax-M2.5
     default-temperature: 0
     default-max-tokens: 2048
+    api-key: ${MINIMAX_API_KEY:}
+    group-id: ${MINIMAX_GROUP_ID:}
   kafka:
     workflow-topic: agent-workflow-events
     tool-topic: agent-tool-events
