@@ -75,20 +75,10 @@ public class AppProperties {
     }
 
     public static class Llm {
-        private String provider = "openai";
-        private String defaultModel = "gpt-4o-mini";
+        private String defaultModel = "MiniMax-M2.5";
         private int defaultTemperature = 0;
         private int defaultMaxTokens = 2048;
         private String apiKey;
-        private String groupId;
-
-        public String getProvider() {
-            return provider;
-        }
-
-        public void setProvider(String provider) {
-            this.provider = provider;
-        }
 
         public String getDefaultModel() {
             return defaultModel;
@@ -120,14 +110,6 @@ public class AppProperties {
 
         public void setApiKey(String apiKey) {
             this.apiKey = apiKey;
-        }
-
-        public String getGroupId() {
-            return groupId;
-        }
-
-        public void setGroupId(String groupId) {
-            this.groupId = groupId;
         }
     }
 

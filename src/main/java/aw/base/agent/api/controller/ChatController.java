@@ -2,7 +2,7 @@ package aw.base.agent.api.controller;
 
 import aw.base.agent.api.dto.ChatRequest;
 import aw.base.agent.api.dto.ChatResponse;
-import aw.base.agent.llm.client.LlmClient;
+import aw.base.agent.llm.client.MinimaxClient;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,16 +18,16 @@ public class ChatController {
 
     private static final Logger log = LoggerFactory.getLogger(ChatController.class);
 
-    private final LlmClient llmClient;
+    private final MinimaxClient minimaxClient;
 
-    public ChatController(LlmClient llmClient) {
-        this.llmClient = llmClient;
+    public ChatController(MinimaxClient minimaxClient) {
+        this.minimaxClient = minimaxClient;
     }
 
     @PostMapping
     public ResponseEntity<ChatResponse> chat(@Valid @RequestBody ChatRequest request) {
         log.info("Received chat request: {}", request.message());
-        var response = llmClient.chat(request);
+        var response = minimaxClient.chat(request);
         return ResponseEntity.ok(response);
     }
 }
