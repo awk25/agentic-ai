@@ -12,5 +12,10 @@ public record LogEntry(
     String logger,
     String message,
     String thread,
-    String exception
+    String exception,
+    // Correlation IDs for tracing related logs
+    String correlationId,
+    String traceId,
+    String spanId,
+    String userId
 ) {}

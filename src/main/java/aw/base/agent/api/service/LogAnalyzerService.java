@@ -34,6 +34,27 @@ public class LogAnalyzerService {
         "\\s+at\\s+([\\w.$]+)\\(([^:]+):(\\d+)\\)"
     );
 
+    // ========== Correlation ID Extraction ==========
+
+    // Patterns for extracting correlation IDs from log messages
+    // Format: correlationId=abc123 or traceId:xyz or userId:user@test
+    private static final Pattern ANY_CORRELATION_PATTERN = Pattern.compile(
+        "(?:correlationId|correlation-id|corr|transactionId|x-request-id)[=:]\\s*([\\w-]+)",
+        Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern TRACE_PATTERN = Pattern.compile(
+        "(?:traceId|trace-id|trace)[=:]\\s*([\\w-]+)",
+        Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern SPAN_PATTERN = Pattern.compile(
+        "(?:spanId|span-id|span)[=:]\\s*([\\w-]+)",
+        Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern USER_PATTERN = Pattern.compile(
+        "(?:userId|user-id|uid)[=:]\\s*([\\w@.-]+)",
+        Pattern.CASE_INSENSITIVE
+    );
+
     private final MinimaxClient minimaxClient;
 
     public LogAnalyzerService(MinimaxClient minimaxClient) {
@@ -67,8 +88,11 @@ public class LogAnalyzerService {
             // 3. Identify issues
             List<LogIssue> issues = identifyIssues(entries);
 
-            // 4. Ask AI for deep analysis
-            String analysis = analyzeWithAI(entries, stats, issues, question);
+            // 4. Group logs by correlation ID
+            List<LogTrace> traces = groupTraces(entries);
+
+            // 5. Ask AI for deep analysis with trace context
+            String analysis = analyzeWithAI(entries, stats, issues, traces, question);
 
             // 5. Generate recommendations
             List<String> recommendations = generateRecommendations(issues);
@@ -76,6 +100,7 @@ public class LogAnalyzerService {
             return new LogAnalysisResponse(
                 stats,
                 issues,
+                traces,
                 analysis,
                 recommendations,
                 System.currentTimeMillis(),
@@ -123,7 +148,11 @@ public class LogAnalyzerService {
                     logger,
                     message,
                     thread,
-                    exc
+                    exc,
+                    extractCorrelationId(message),
+                    extractTraceId(message),
+                    extractSpanId(message),
+                    extractUserId(message)
                 ));
             } else if (currentException != null && line.startsWith("at ")) {
                 // Stack trace line
@@ -139,7 +168,11 @@ public class LogAnalyzerService {
                             last.logger(),
                             last.message() + "\n  " + line,
                             last.thread(),
-                            currentException
+                            currentException,
+                            last.correlationId(),
+                            last.traceId(),
+                            last.spanId(),
+                            last.userId()
                         ));
                     }
                 } else if (line.startsWith("Caused by:")) {
@@ -249,7 +282,7 @@ public class LogAnalyzerService {
      * Use AI to analyze logs deeply.
      */
     private String analyzeWithAI(List<LogEntry> entries, LogStatistics stats,
-                                List<LogIssue> issues, String question) {
+                                List<LogIssue> issues, List<LogTrace> traces, String question) {
 
         // Build context
         StringBuilder context = new StringBuilder();
@@ -262,6 +295,21 @@ public class LogAnalyzerService {
         context.append("- Warnings: %d\n".formatted(stats.warnCount()));
         context.append("- Unique errors: %d\n\n".formatted(stats.uniqueErrors().size()));
 
+        // Add trace information
+        if (!traces.isEmpty()) {
+            context.append("LOG TRACES (Grouped by correlation ID):\n");
+            for (LogTrace trace : traces.stream().limit(5).toList()) {
+                context.append("- Trace ID: %s\n".formatted(trace.traceId() != null ? trace.traceId() : trace.correlationId()));
+                context.append("  Entries: %d, Errors: %d, Warnings: %d\n".formatted(
+                    trace.entryCount(), trace.errorCount(), trace.warnCount()));
+                context.append("  Timeline: %s -> %s\n".formatted(
+                    trace.firstTimestamp(), trace.lastTimestamp()));
+                if (trace.rootCause() != null) {
+                    context.append("  Root cause: %s\n\n".formatted(trace.rootCause()));
+                }
+            }
+        }
+
         context.append("IDENTIFIED ISSUES:\n");
         for (LogIssue issue : issues.stream().limit(10).toList()) {
             context.append("- [%s] Line %d: %s\n".formatted(
@@ -271,7 +319,7 @@ public class LogAnalyzerService {
         }
 
         context.append("QUESTION: %s\n\n".formatted(question));
-        context.append("Provide a detailed analysis and recommendations.");
+        context.append("Provide a detailed analysis showing the flow of events and root causes.");
 
         try {
             var response = minimaxClient.chat(new ChatRequest(
@@ -282,7 +330,8 @@ public class LogAnalyzerService {
             return response.message();
         } catch (Exception e) {
             log.warn("AI analysis failed, returning basic: {}", e.getMessage());
-            return "Auto-detected %d issues. Review detailed findings above.".formatted(issues.size());
+            return "Auto-detected %d issues in %d traces. Review detailed findings above.".formatted(
+                issues.size(), traces.size());
         }
     }
 
@@ -326,6 +375,7 @@ public class LogAnalyzerService {
     private LogAnalysisResponse errorResponse(String message) {
         return new LogAnalysisResponse(
             null,
+            List.of(),
             List.of(),
             message,
             List.of("Fix underlying issue and retry"),
@@ -400,5 +450,98 @@ public class LogAnalyzerService {
             };
             default -> 1;
         };
+    }
+
+    // ========== Correlation ID Extraction ==========
+
+    private String extractCorrelationId(String msg) {
+        return extractFirst(ANY_CORRELATION_PATTERN, msg);
+    }
+
+    private String extractTraceId(String msg) {
+        return extractFirst(TRACE_PATTERN, msg);
+    }
+
+    private String extractSpanId(String msg) {
+        return extractFirst(SPAN_PATTERN, msg);
+    }
+
+    private String extractUserId(String msg) {
+        return extractFirst(USER_PATTERN, msg);
+    }
+
+    private String extractFirst(Pattern pattern, String msg) {
+        Matcher m = pattern.matcher(msg);
+        return m.find() ? m.group(1) : null;
+    }
+
+    // ========== Trace Grouping ==========
+
+    /**
+     * Group log entries by correlation ID to reconstruct what happened.
+     */
+    private List<LogTrace> groupTraces(List<LogEntry> entries) {
+        // First try grouping by correlationId, then traceId
+        Map<String, List<LogEntry>> grouped = new LinkedHashMap<>();
+
+        for (LogEntry entry : entries) {
+            String key = entry.correlationId();
+            if (key == null) key = entry.traceId();
+            if (key == null) key = "untraced-" + entry.lineNumber();
+
+            grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(entry);
+        }
+
+        // Build traces
+        List<LogTrace> traces = new ArrayList<>();
+        for (var entry : grouped.entrySet()) {
+            List<LogEntry> traceEntries = entry.getValue();
+            if (traceEntries.size() < 2) continue; // Skip single entries
+
+            // Build sequence
+            List<String> sequence = new ArrayList<>();
+            int errors = 0, warns = 0;
+            String firstTs = null, lastTs = null;
+            String rootCause = null;
+
+            for (LogEntry e : traceEntries) {
+                if (firstTs == null && e.timestamp() != null) {
+                    firstTs = e.timestamp().toString();
+                }
+                if (e.timestamp() != null) {
+                    lastTs = e.timestamp().toString();
+                }
+
+                switch (e.level()) {
+                    case "ERROR", "FATAL" -> {
+                        errors++;
+                        if (rootCause == null) rootCause = e.message();
+                    }
+                    case "WARN" -> warns++;
+                }
+
+                sequence.add("[%s] %s: %s".formatted(e.level(), e.logger(), e.message()));
+            }
+
+            traces.add(new LogTrace(
+                entry.getKey(),
+                traceEntries.get(0).traceId(),
+                firstTs,
+                lastTs,
+                traceEntries.size(),
+                errors,
+                warns,
+                sequence,
+                rootCause
+            ));
+        }
+
+        // Sort by error count, then size
+        traces.sort((a, b) -> {
+            int cmp = Integer.compare(b.errorCount(), a.errorCount());
+            return cmp != 0 ? cmp : Integer.compare(b.entryCount(), a.entryCount());
+        });
+
+        return traces;
     }
 }

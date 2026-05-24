@@ -61,7 +61,7 @@ public class LogAnalyzerController {
             log.error("Failed to process upload: {}", e.getMessage());
             return ResponseEntity.badRequest()
                 .body(new LogAnalysisResponse(
-                    null, List.of(), "File read error: " + e.getMessage(),
+                    null, List.of(), List.of(), "File read error: " + e.getMessage(),
                     List.of(), System.currentTimeMillis(), 0
                 ));
         }
