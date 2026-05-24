@@ -25,9 +25,18 @@ public class LogAnalyzerService {
     private static final Pattern LOG_PATTERN = Pattern.compile(
         "^(?<timestamp>\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{4})?)\\s+" +
         "(?<level>ERROR|WARN|INFO|DEBUG|TRACE|FATAL)\\s+" +
-        "(?<thread>[\\w.-]+)\\s+" +
+        "(?:\\[?(?<thread>[\\w.-]+)\\]?)\\s+" +
         "(?<logger>[\\w.]+)\\s+" +
-        "(?<message>.*)$"
+        "-?\\s*(?<message>.*)$"
+    );
+
+    // Alternative log format: 2024-01-15 14:32:01.123 INFO [thread] c.a.c.Controller - message
+    private static final Pattern LOG_PATTERN2 = Pattern.compile(
+        "^(?<timestamp>\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?)\\s+" +
+        "(?<level>ERROR|WARN|INFO|DEBUG|TRACE|FATAL)\\s+" +
+        "\\[(?<thread>[^\\]]+)\\]\\s+" +
+        "(?<logger>[\\w.]+)\\s+" +
+        "-\\s*(?<message>.*)$"
     );
 
     private static final Pattern STACKTRACE_PATTERN = Pattern.compile(
@@ -127,7 +136,12 @@ public class LogAnalyzerService {
             String line = lines[i].trim();
             if (line.isEmpty()) continue;
 
+            // Try primary pattern first, then fallback to alternative
             Matcher matcher = LOG_PATTERN.matcher(line);
+            if (!matcher.matches()) {
+                matcher = LOG_PATTERN2.matcher(line);
+            }
+
             if (matcher.matches()) {
                 // Regular log line
                 String timestamp = matcher.group("timestamp");
